@@ -1,0 +1,1 @@
+petclinic.doctor.appointment-created.queue messages=0 consumers=1

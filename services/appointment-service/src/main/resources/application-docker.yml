@@ -38,6 +38,21 @@ spring:
       connection-timeout: 30000
       initialization-fail-timeout: 60000
 
+  # ---- 第 11 周：RabbitMQ 异步消息 ----
+  # 地址/账号来自环境变量（compose 注入 rabbitmq 服务名）；confirm/return 开启可靠性日志
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:petclinic}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        default-requeue-rejected: false   # 监听方法抛异常时坏消息不重回队列，防死循环
+
   jpa:
     hibernate:
       ddl-auto: update

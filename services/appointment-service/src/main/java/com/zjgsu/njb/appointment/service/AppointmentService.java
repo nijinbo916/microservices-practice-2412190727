@@ -5,6 +5,8 @@ import com.zjgsu.njb.appointment.domain.Appointment;
 import com.zjgsu.njb.appointment.domain.AppointmentStatus;
 import com.zjgsu.njb.appointment.dto.AppointmentResponse;
 import com.zjgsu.njb.appointment.dto.CreateAppointmentRequest;
+import com.zjgsu.njb.appointment.event.AppointmentCreatedEvent;
+import com.zjgsu.njb.appointment.event.AppointmentEventPublisher;
 import com.zjgsu.njb.appointment.exception.BusinessRuleException;
 import com.zjgsu.njb.appointment.exception.ResourceNotFoundException;
 import com.zjgsu.njb.appointment.remote.DoctorClient;
@@ -40,15 +42,18 @@ public class AppointmentService {
     private final PetClient petClient;
     private final DoctorClient doctorClient;
     private final BookingProperties bookingProperties;
+    private final AppointmentEventPublisher eventPublisher;
 
     public AppointmentService(AppointmentRepository appointmentRepository,
                               PetClient petClient,
                               DoctorClient doctorClient,
-                              BookingProperties bookingProperties) {
+                              BookingProperties bookingProperties,
+                              AppointmentEventPublisher eventPublisher) {
         this.appointmentRepository = appointmentRepository;
         this.petClient = petClient;
         this.doctorClient = doctorClient;
         this.bookingProperties = bookingProperties;
+        this.eventPublisher = eventPublisher;
     }
 
     /** 创建预约（核心跨服务业务流程入口）。 */
@@ -100,7 +105,17 @@ public class AppointmentService {
         Appointment appointment = new Appointment(
                 request.petId(), request.doctorId(),
                 request.slotStart(), request.slotEnd(), request.reason());
-        return AppointmentResponse.from(appointmentRepository.save(appointment), pet, doctor);
+        Appointment saved = appointmentRepository.save(appointment);
+
+        // 步骤 6（第 11 周）：发布领域事件 appointment.created → RabbitMQ
+        // 通知走异步解耦：发布失败只记日志（见 AppointmentEventPublisher），
+        // 不影响已经落库成功的预约。pet/doctor 名字是校验环节已取得的快照。
+        eventPublisher.publishAppointmentCreated(AppointmentCreatedEvent.of(
+                saved.getId(), request.petId(), pet.name(),
+                request.doctorId(), doctor.name(),
+                request.slotStart(), request.slotEnd(), request.reason()));
+
+        return AppointmentResponse.from(saved, pet, doctor);
     }
 
     /** 查询预约列表，可按宠物或医生过滤；展示字段经远端增强，远端故障时降级。 */

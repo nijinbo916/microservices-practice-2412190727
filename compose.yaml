@@ -171,6 +171,35 @@ services:
       start_period: 30s
 
   # -------------------------------------------------------------------
+  # RabbitMQ 4.3.6（第 11 周新增）：异步消息中间件
+  #
+  #   - 领域事件 appointment.created：appointment-service（生产）→ doctor-service（消费）
+  #   - AMQP 宿主机 5672，管理台宿主机 15672（浏览器 http://localhost:15672）
+  #   - 数据卷持久化；健康检查用 rabbitmq-diagnostics ping
+  # -------------------------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:4.3.6-management
+    container_name: petclinic-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-petclinic}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - petclinic-net
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+
+  # -------------------------------------------------------------------
   # pet-service：宠物档案（宿主机 8081）
   # -------------------------------------------------------------------
   pet-service:
@@ -226,7 +255,7 @@ services:
     build:
       context: ./services/doctor-service
       dockerfile: Dockerfile
-    image: petclinic-doctor-service:week09
+    image: petclinic-doctor-service:week11
     container_name: petclinic-doctor-service
     restart: unless-stopped
     depends_on:
@@ -234,8 +263,13 @@ services:
         condition: service_healthy
       nacos:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: test,docker   # test 环境 = test 配置组 + docker 容器参数
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-petclinic}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       DB_USERNAME: ${DOCTOR_DB_USER}
       DB_PASSWORD: ${DOCTOR_DB_PASSWORD}
       DB_URL: jdbc:mysql://mysql-doctor:3306/petclinic_doctor?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -268,7 +302,7 @@ services:
     build:
       context: ./services/appointment-service
       dockerfile: Dockerfile
-    image: petclinic-appointment-service:week09
+    image: petclinic-appointment-service:week11
     container_name: petclinic-appointment-service
     restart: unless-stopped
     depends_on:
@@ -276,8 +310,13 @@ services:
         condition: service_healthy
       nacos:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: test,docker   # test 环境 = test 配置组 + docker 容器参数
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-petclinic}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       DB_USERNAME: ${APPOINTMENT_DB_USER}
       DB_PASSWORD: ${APPOINTMENT_DB_PASSWORD}
       DB_URL: jdbc:mysql://mysql-appointment:3306/petclinic_appointment?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -375,6 +414,9 @@ volumes:
     name: petclinic-ms-mysql-doctor-data
   mysql-appointment-data:
     name: petclinic-ms-mysql-appointment-data
+  # RabbitMQ 消息数据（第 11 周）：队列/交换机定义与未消费消息持久化
+  rabbitmq-data:
+    name: petclinic-rabbitmq-data
   # Nacos 单机模式的数据（Derby + 注册信息）与日志，容器重建后注册配置不丢
   nacos-data:
     name: petclinic-nacos-data
